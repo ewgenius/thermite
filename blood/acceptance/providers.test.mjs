@@ -558,7 +558,11 @@ test("provider SDKs: one plan locates invalid fields, enums and service-specific
     cf.dns.Record("srv", { zoneId: zone.id, type: "SRV", name: "a", data: { priority: 1, wieght: 2 } })
     cf.r2.Bucket("name", { name: "Not_A_Name" })
     cf.workers.Script("no-code", { compatibilityDate: "2026-11-01" })
-    cf.workers.Script("literal", { compatibilityDate: "2026-11-01", content: "x", bindings: { KEY: { type: "secret_text", text: "literal" } } })`)
+    cf.workers.Script("literal", { compatibilityDate: "2026-11-01", content: "x", bindings: { KEY: { type: "secret_text", text: "literal" } } })
+    cf.workers.Script("federated-missing", { compatibilityDate: "2026-11-01", content: "x", bindings: { A: { type: "federated_credential", provider: "aws", region: "eu-west-1" } } })
+    cf.workers.Script("federated-cross", { compatibilityDate: "2026-11-01", content: "x", bindings: { A: { type: "federated_credential", provider: "gcp", workloadIdentityProvider: "p", roleArn: "arn" } } })
+    cf.workers.Script("federated-subject", { compatibilityDate: "2026-11-01", content: "x", bindings: { A: { type: "federated_credential", provider: "gcp", workloadIdentityProvider: "p", subject: "user@example.com" } } })
+    cf.workers.Script("federated-target", { compatibilityDate: "2026-11-01", content: "x", bindings: { A: { type: "federated_credential", provider: "gcp", workloadIdentityProvider: "p", serviceAccount: "s", targetUrl: "https://x.run.app", scopes: ["a"] } } })`)
   const { diagnostics } = await p.stage("plan", 1)
   for (const [key, code, detail] of [
     ["github.Repository:topic", "E_PLUGIN_REFUSED", /lower-case/],
@@ -574,6 +578,10 @@ test("provider SDKs: one plan locates invalid fields, enums and service-specific
     ["cloudflare.r2.Bucket:name", "E_PLUGIN_REFUSED", /bucket/],
     ["cloudflare.workers.Script:no-code", "E_PLUGIN_REFUSED", /code/],
     ["cloudflare.workers.Script:literal", "E_SECRET_LITERAL", /secret/],
+    ["cloudflare.workers.Script:federated-missing", "E_PLUGIN_REFUSED", /provider aws needs roleArn/],
+    ["cloudflare.workers.Script:federated-cross", "E_PLUGIN_REFUSED", /provider gcp has no field roleArn/],
+    ["cloudflare.workers.Script:federated-subject", "E_PLUGIN_REFUSED", /subject, which takes serviceAccount/],
+    ["cloudflare.workers.Script:federated-target", "E_PLUGIN_REFUSED", /targetUrl, which can't be combined/],
   ]) {
     const diagnostic = diagnostics.find(d => d.key === key && d.code === code)
     assert.ok(diagnostic, `${key}: ${JSON.stringify(diagnostics.filter(d => d.key === key))}`)

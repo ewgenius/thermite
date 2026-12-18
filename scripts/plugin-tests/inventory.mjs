@@ -10,7 +10,7 @@ export const root = fileURLToPath(new URL("../../", import.meta.url))
 const suites = {
   aws: [["aws", ["reads"], 100]],
   cloudflare: [
-    ["cloudflare", ["adopt", "database", "domain", "records", "redirects", "route", "settings", "tags", "tunnel", "zone"], 368],
+    ["cloudflare", ["adopt", "bindings", "database", "domain", "records", "redirects", "route", "settings", "tags", "tunnel", "zone"], 368],
   ],
   rest: [
     ["build", ["site"], 0],

@@ -38,6 +38,7 @@
     "apiShield.SchemaValidationSettings",
     "apiShield.UserLabel",
     "argo.SmartRouting",
+    "bindings",
     "bots.Management",
     "brandProtection.Brand",
     "brandProtection.BrandPattern",

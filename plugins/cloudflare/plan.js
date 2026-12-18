@@ -15,6 +15,14 @@ import { RECORD_KINDS } from "./lib/spec.js"
 // The record types Cloudflare can proxy.
 const PROXIABLE = ["A", "AAAA", "CNAME"]
 
+// The fields a federated credential binding of each provider requires and takes, besides type, provider and audience.
+const FEDERATED_PROVIDERS = {
+  aws: { required: ["roleArn", "region"], optional: [] },
+  gcp: { required: ["workloadIdentityProvider"], optional: ["serviceAccount", "scopes", "subject", "targetUrl"] },
+  anthropic: { required: ["organizationId", "federationRuleId"], optional: ["serviceAccountId", "workspaceId"] },
+  openai: { required: ["identityProviderId", "serviceAccountId"], optional: [] },
+}
+
 const refuse = (message, fix) => ({ refuse: { message, fix } })
 const text = (value) => typeof value === "string"
 const article = (word) => (/^[AEFHILMNORSX]/.test(word) ? "an " : "a ") + word
@@ -97,6 +105,67 @@ function database({ prior, props }) {
   }
 }
 
+function federatedBinding(name, binding) {
+  if (!plain(binding) || marker(binding) || binding.type !== "federated_credential" || !text(binding.provider)) return null
+  const provider = binding.provider
+  const rule = FEDERATED_PROVIDERS[provider]
+  if (rule === undefined) return null
+  for (const field of rule.required) {
+    if (binding[field] === undefined) {
+      return refuse(
+        "the Worker's binding " + name + " is a federated credential, and provider " + provider + " needs " + field,
+        "add " + field + " to bindings." + name,
+      )
+    }
+  }
+  const allowed = ["type", "provider", "audience", ...rule.required, ...rule.optional]
+  for (const field of Object.keys(binding)) {
+    if (!allowed.includes(field)) {
+      return refuse(
+        "the Worker's binding " + name + " is a federated credential, and provider " + provider + " has no field " + field,
+        "remove " + field + " from bindings." + name,
+      )
+    }
+  }
+  if (provider === "gcp") {
+    if (binding.subject !== undefined) {
+      if (binding.serviceAccount === undefined) {
+        return refuse(
+          "the Worker's binding " + name + " has subject, which takes serviceAccount",
+          "add serviceAccount to bindings." + name,
+        )
+      }
+      if (binding.scopes === undefined) {
+        return refuse("the Worker's binding " + name + " has subject, which takes scopes", "add scopes to bindings." + name)
+      }
+    }
+    if (binding.targetUrl !== undefined) {
+      if (binding.serviceAccount === undefined) {
+        return refuse(
+          "the Worker's binding " + name + " has targetUrl, which takes serviceAccount",
+          "add serviceAccount to bindings." + name,
+        )
+      }
+      if (binding.scopes !== undefined || binding.subject !== undefined) {
+        return refuse(
+          "the Worker's binding " + name + " has targetUrl, which can't be combined with scopes or subject",
+          "remove scopes and subject from bindings." + name,
+        )
+      }
+    }
+  }
+  return null
+}
+
+function bindingsRefusal(bindings) {
+  if (!plain(bindings) || marker(bindings)) return null
+  for (const [name, binding] of Object.entries(bindings)) {
+    const refused = federatedBinding(name, binding)
+    if (refused !== null) return refused
+  }
+  return null
+}
+
 function script({ prior, props }) {
   if ((props.code === undefined) === (props.content === undefined)) {
     return refuse(
@@ -116,6 +185,8 @@ function script({ prior, props }) {
   if (text(props.compatibilityDate) && !/^\d{4}-\d{2}-\d{2}$/.test(props.compatibilityDate)) {
     return refuse("compatibilityDate is \"" + props.compatibilityDate + "\", and a compatibility date is a day", "write it as \"2026-11-01\"")
   }
+  const refused = bindingsRefusal(props.bindings)
+  if (refused !== null) return refused
   return { outputs: follows(prior, props, "name", "name", ["name"]) }
 }
 
